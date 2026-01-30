@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบติดตามการบ้าน - โรงเรียนนราสิกขาลัย</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        nsOrange: '#f97316', // Orange-500
+                        nsDark: '#c2410c', // Orange-700
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; }
+        .glass-panel { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        .loader { border-top-color: #f97316; -webkit-animation: spinner 1.5s linear infinite; animation: spinner 1.5s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        /* Hide scrollbar for clean look */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen text-gray-800">
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-white/80 z-[100] flex flex-col items-center justify-center hidden">
+        <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-12 w-12 mb-4"></div>
+        <p class="text-nsOrange font-semibold" id="loadingText">กำลังโหลดข้อมูล...</p>
+    </div>
+
+    <!-- Main Container -->
+    <div class="max-w-md mx-auto min-h-screen bg-white shadow-xl relative overflow-hidden sm:max-w-4xl sm:my-4 sm:rounded-2xl">
+        
+        <!-- Header / Logo Area -->
+        <div class="bg-gradient-to-b from-orange-100 to-white p-6 text-center relative">
+            <img src="https://www.ns.ac.th/wp-content/uploads/2024/12/cropped-logo-sq.png" alt="Logo Narasikhalai" class="w-24 h-24 mx-auto object-contain drop-shadow-md mb-2">
+            <h1 class="text-xl font-bold text-nsOrange">โรงเรียนนราสิกขาลัย</h1>
+            <p class="text-sm text-gray-500">ระบบติดตามการบ้านนักเรียนออนไลน์</p>
+            
+            <!-- User Profile Widget (Hidden on Login) -->
+            <div id="userWidget" class="hidden absolute top-4 right-4 text-right">
+                <div class="flex items-center gap-2 cursor-pointer" onclick="logout()">
+                    <div class="text-xs hidden sm:block">
+                        <p id="widgetName" class="font-bold text-nsDark">User</p>
+                        <p id="widgetRole" class="text-gray-400">Role</p>
+                    </div>
+                    <div class="w-8 h-8 rounded-full bg-nsOrange text-white flex items-center justify-center hover:bg-orange-600 transition" title="ออกจากระบบ">
+                        <i class="fa-solid fa-power-off"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Content Area -->
+        <div id="appContent" class="p-4 sm:p-6 pb-20">
+            
+            <!-- 1. Login Screen -->
+            <div id="loginScreen" class="block animate-fade-in">
+                <h2 class="text-2xl font-bold text-center mb-6 text-gray-700">เข้าสู่ระบบ</h2>
+                <form onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">ชื่อผู้ใช้</label>
+                        <input type="text" id="loginUsername" required class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-nsOrange focus:border-transparent outline-none transition" placeholder="Username">
+                    </div>
+                    <div class="relative">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">รหัสผ่าน</label>
+                        <input type="password" id="loginPassword" required class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-nsOrange focus:border-transparent outline-none transition" placeholder="Password">
+                        <i class="fa-solid fa-eye absolute right-3 top-9 text-gray-400 cursor-pointer" onclick="togglePassword('loginPassword')"></i>
+                    </div>
+                    
+                    <div class="flex items-center justify-between text-sm">
+                        <label class="flex items-center">
+                            <input type="checkbox" id="rememberMe" class="form-checkbox text-nsOrange rounded">
+                            <span class="ml-2 text-gray-600">จำชื่อผู้ใช้และรหัสผ่าน</span>
+                        </label>
+                    </div>
+
+                    <button type="submit" id="btnLogin" class="w-full bg-nsOrange text-white py-3 rounded-lg font-bold shadow-lg hover:bg-orange-600 transition transform hover:scale-[1.02] flex items-center justify-center gap-2">
+                        เข้าสู่ระบบ
+                    </button>
+                </form>
+
+                <div class="mt-6 text-center">
+                    <p class="text-gray-500 text-sm">ยังไม่มีบัญชีใช่ไหม?</p>
+                    <button onclick="showPage('registerScreen')" class="text-nsOrange font-semibold hover:underline mt-1">ลงทะเบียนเข้าใช้งาน</button>
+                </div>
+            </div>
+
+            <!-- 2. Register Screen -->
+            <div id="registerScreen" class="hidden animate-fade-in">
+                <button onclick="showPage('loginScreen')" class="mb-4 text-gray-500 hover:text-nsOrange"><i class="fa-solid fa-arrow-left"></i> กลับ</button>
+                <h2 class="text-2xl font-bold text-center mb-6 text-gray-700">ลงทะเบียน</h2>
+                <form onsubmit="handleRegister(event)" class="space-y-3">
+                    <input type="text" id="regName" placeholder="ชื่อ-นามสกุล" required class="w-full px-4 py-2 border rounded-lg">
+                    <input type="text" id="regUsername" placeholder="ชื่อผู้ใช้ (ภาษาอังกฤษ)" required class="w-full px-4 py-2 border rounded-lg">
+                    <input type="password" id="regPassword" placeholder="รหัสผ่าน" required class="w-full px-4 py-2 border rounded-lg">
+                    
+                    <select id="regRole" onchange="toggleRegDetail()" class="w-full px-4 py-2 border rounded-lg bg-white">
+                        <option value="" disabled selected>เลือกบทบาท</option>
+                        <option value="student">นักเรียน</option>
+                        <option value="teacher">ครูที่ปรึกษา</option>
+                        <option value="parent">ผู้ปกครอง</option>
+                    </select>
+
+                    <!-- Student/Teacher Class Select -->
+                    <div id="classSelectDiv" class="hidden">
+                        <label class="text-xs text-gray-500">ระดับชั้น</label>
+                        <select id="regClass" class="w-full px-4 py-2 border rounded-lg bg-white">
+                            <!-- Options Generated by JS -->
+                        </select>
+                    </div>
+
+                    <!-- Parent Student Select -->
+                    <div id="studentSelectDiv" class="hidden space-y-2">
+                        <label class="text-xs text-gray-500">เลือกนักเรียนในปกครอง</label>
+                        <select id="parentClassSelect" onchange="loadStudentsForParent(this.value)" class="w-full px-4 py-2 border rounded-lg bg-white mb-2">
+                             <option value="">-- เลือกชั้นเรียนของบุตรหลาน --</option>
+                             <!-- Class Options -->
+                        </select>
+                        <select id="regStudentLink" class="w-full px-4 py-2 border rounded-lg bg-white">
+                            <option value="">-- รอเลือกชั้นเรียน --</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" id="btnRegister" class="w-full bg-nsOrange text-white py-3 rounded-lg font-bold shadow hover:bg-orange-600 mt-4 flex items-center justify-center gap-2">
+                        ยืนยันการลงทะเบียน
+                    </button>
+                </form>
+            </div>
+
+            <!-- 3. Student Dashboard -->
+            <div id="studentDashboard" class="hidden space-y-6">
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-3 gap-2 sm:gap-4">
+                    <div class="bg-blue-50 p-3 rounded-xl text-center border border-blue-100">
+                        <p class="text-2xl font-bold text-blue-600" id="stTotal">0</p>
+                        <p class="text-xs text-gray-500">งานทั้งหมด</p>
+                    </div>
+                    <div class="bg-green-50 p-3 rounded-xl text-center border border-green-100">
+                        <p class="text-2xl font-bold text-green-600" id="stSent">0</p>
+                        <p class="text-xs text-gray-500">ส่งแล้ว</p>
+                    </div>
+                    <div class="bg-red-50 p-3 rounded-xl text-center border border-red-100">
+                        <p class="text-2xl font-bold text-red-600" id="stPending">0</p>
+                        <p class="text-xs text-gray-500">ค้างส่ง</p>
+                    </div>
+                </div>
+
+                <!-- Action Menu -->
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="openRecordHW()" class="bg-white p-4 rounded-xl shadow border border-gray-100 flex flex-col items-center gap-2 hover:bg-orange-50 transition">
+                        <div class="bg-orange-100 w-12 h-12 rounded-full flex items-center justify-center text-nsOrange text-xl">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                        </div>
+                        <span class="font-medium text-sm">บันทึกการบ้าน</span>
+                    </button>
+                    <button onclick="openSubmitHW()" class="bg-white p-4 rounded-xl shadow border border-gray-100 flex flex-col items-center gap-2 hover:bg-orange-50 transition">
+                        <div class="bg-blue-100 w-12 h-12 rounded-full flex items-center justify-center text-blue-600 text-xl">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </div>
+                        <span class="font-medium text-sm">ส่งการบ้าน</span>
+                    </button>
+                </div>
+
+                <!-- Recent Assignments List -->
+                <div>
+                    <h3 class="font-bold text-gray-700 mb-2 flex items-center gap-2"><i class="fa-solid fa-list"></i> รายการการบ้านล่าสุด</h3>
+                    <div id="studentHWList" class="space-y-3">
+                        <!-- Homework Items injected here -->
+                    </div>
+                </div>
+                
+                <button onclick="logout()" class="w-full border border-red-500 text-red-500 py-2 rounded-lg hover:bg-red-50 transition mt-4"><i class="fa-solid fa-sign-out-alt"></i> ออกจากระบบ</button>
+            </div>
+
+            <!-- 4. Teacher (Advisor) Dashboard -->
+            <div id="teacherDashboard" class="hidden space-y-6">
+                 <!-- Stats -->
+                 <div class="bg-white p-4 rounded-xl shadow-sm border">
+                    <h3 class="font-bold text-gray-700 mb-3">ภาพรวมห้อง <span id="teacherClassDisplay"></span></h3>
+                    <div class="grid grid-cols-2 gap-4 text-center">
+                        <div>
+                            <div class="text-green-500 font-bold text-xl" id="tchSubmitPct">0%</div>
+                            <div class="text-xs text-gray-500">อัตราการส่งงาน</div>
+                        </div>
+                        <div>
+                            <div class="text-red-500 font-bold text-xl" id="tchPendingPct">0%</div>
+                            <div class="text-xs text-gray-500">อัตราการค้างงาน</div>
+                        </div>
+                    </div>
+                    <div class="text-center text-xs text-gray-400 mt-2">
+                        (คำนวณจากงานทั้งหมด <span id="tchTotalWorks">0</span> ชิ้น ของนักเรียนทุกคน)
+                    </div>
+                 </div>
+
+                 <!-- Tabs -->
+                 <div class="flex border-b">
+                     <button onclick="switchTeacherTab('individual')" id="btnTabIndividual" class="flex-1 py-2 text-center text-sm font-medium border-b-2 border-nsOrange text-nsOrange active-tab">รายบุคคล</button>
+                     <button onclick="switchTeacherTab('all')" id="btnTabAll" class="flex-1 py-2 text-center text-sm font-medium text-gray-500 border-b-2 border-transparent">ทั้งหมด</button>
+                 </div>
+
+                 <!-- Individual Tab -->
+                 <div id="tchTabIndividual" class="block pt-4">
+                     <label class="text-xs text-gray-500">เลือกนักเรียน</label>
+                     <select id="teacherStudentSelect" onchange="loadStudentDetailForTeacher(this.value)" class="w-full p-2 border rounded mb-4">
+                         <option>-- เลือกรายชื่อ --</option>
+                     </select>
+                     <div id="studentDetailContainer"></div>
+                 </div>
+
+                 <!-- All Tab -->
+                 <div id="tchTabAll" class="hidden pt-4">
+                     <div class="overflow-x-auto">
+                         <table class="w-full text-sm text-left border-collapse">
+                             <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                 <tr>
+                                     <th class="px-2 py-3 border-b">ชื่อ</th>
+                                     <th class="px-2 py-3 text-center border-b text-green-600">ส่งแล้ว</th>
+                                     <th class="px-2 py-3 text-center border-b text-red-600">ค้างส่ง</th>
+                                 </tr>
+                             </thead>
+                             <tbody id="teacherAllTableBody">
+                                 <!-- Rows -->
+                             </tbody>
+                         </table>
+                     </div>
+                 </div>
+                 
+                 <button onclick="logout()" class="w-full border border-red-500 text-red-500 py-2 rounded-lg hover:bg-red-50 transition mt-4"><i class="fa-solid fa-sign-out-alt"></i> ออกจากระบบ</button>
+            </div>
+
+            <!-- 5. Parent Dashboard -->
+            <div id="parentDashboard" class="hidden space-y-4">
+                <div class="bg-orange-50 p-4 rounded-lg border border-orange-200">
+                    <p class="font-bold text-nsDark"><i class="fa-solid fa-child"></i> ข้อมูลนักเรียนในปกครอง</p>
+                    <p id="parentStudentName" class="text-lg">เด็กชาย...</p>
+                    <p id="parentStudentClass" class="text-sm text-gray-600">ชั้น...</p>
+                </div>
+                
+                <div id="parentContentArea">
+                    <!-- Reusing Student Detail View Logic -->
+                </div>
+                
+                <button onclick="logout()" class="w-full border border-red-500 text-red-500 py-2 rounded-lg hover:bg-red-50 transition mt-4"><i class="fa-solid fa-sign-out-alt"></i> ออกจากระบบ</button>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- Modals -->
+    
+    <!-- Student Overview Modal (For Teacher All Tab) -->
+    <!-- z-index 50 is fine here, as detail will be 70 -->
+    <div id="modalStudentOverview" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center px-4">
+        <div class="bg-white w-full max-w-md p-6 rounded-xl shadow-lg relative max-h-[90vh] overflow-y-auto">
+            <button onclick="closeModal('modalStudentOverview')" class="absolute top-4 right-4 text-gray-400"><i class="fa-solid fa-times"></i></button>
+            <h3 class="text-xl font-bold text-nsOrange mb-4" id="modalOverviewName">รายละเอียดนักเรียน</h3>
+            <div id="modalOverviewContent"></div>
+        </div>
+    </div>
+    
+    <!-- Record Homework Modal -->
+    <div id="modalRecordHW" class="fixed inset-0 bg-black/50 z-40 hidden flex items-end sm:items-center justify-center">
+        <div class="bg-white w-full sm:max-w-md p-6 rounded-t-2xl sm:rounded-2xl animate-slide-up h-[90vh] flex flex-col">
+            <h3 class="text-xl font-bold mb-4 flex-shrink-0">บันทึกการบ้าน</h3>
+            <div class="overflow-y-auto flex-1 pr-2"> <!-- Scrollable Area -->
+                <form onsubmit="submitRecordHW(event)" class="space-y-4">
+                    
+                    <!-- Date -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">วันที่สั่งงาน</label>
+                        <input type="date" id="hwDate" required class="w-full border rounded-lg p-2 focus:ring-2 focus:ring-nsOrange focus:border-transparent outline-none">
+                    </div>
+
+                    <!-- Assignment Number -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">งานชิ้นที่</label>
+                        <select id="hwNo" required class="w-full border rounded-lg p-2 bg-white focus:ring-2 focus:ring-nsOrange focus:border-transparent outline-none">
+                            <option value="" disabled selected>เลือกงานชิ้นที่</option>
+                            <!-- JS will populate 1-20 -->
+                        </select>
+                    </div>
+
+                    <!-- Subject -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">รายวิชา</label>
+                        <select id="hwSubject" onchange="autoFillTeacher()" required class="w-full border rounded-lg p-2 bg-white focus:ring-2 focus:ring-nsOrange focus:border-transparent outline-none">
+                            <option value="">เลือกวิชา</option>
+                        </select>
+                    </div>
+
+                    <!-- Teacher -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">ครูประจำวิชา</label>
+                        <input type="text" id="hwTeacher" placeholder="ระบบขึ้นอัตโนมัติ" readonly class="w-full border rounded-lg p-2 bg-gray-100 text-gray-500">
+                    </div>
+
+                    <!-- Detail -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">รายละเอียดงาน</label>
+                        <textarea id="hwDetail" placeholder="ระบุรายละเอียดการบ้าน" required class="w-full border rounded-lg p-2 focus:ring-2 focus:ring-nsOrange focus:border-transparent outline-none" rows="3"></textarea>
+                    </div>
+                    
+                    <!-- File -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">แนบภาพงาน (บังคับ)</label>
+                        <input type="file" id="hwFile" accept="image/*" required class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-orange-50 file:text-nsOrange hover:file:bg-orange-100 border rounded-lg cursor-pointer">
+                    </div>
+
+                    <!-- Due Date -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">กำหนดส่ง</label>
+                        <input type="date" id="hwDueDate" required class="w-full border rounded-lg p-2 focus:ring-2 focus:ring-nsOrange focus:border-transparent outline-none">
+                    </div>
+                    
+                    <div class="flex gap-2 pt-2">
+                        <button type="button" onclick="closeModal('modalRecordHW')" class="flex-1 bg-gray-200 py-2 rounded-lg hover:bg-gray-300 transition">ยกเลิก</button>
+                        <button type="submit" id="btnRecordSave" class="flex-1 bg-nsOrange text-white py-2 rounded-lg hover:bg-orange-600 transition flex items-center justify-center gap-2">บันทึก</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Submit Homework Modal (List of Pendings) -->
+    <div id="modalSubmitList" class="fixed inset-0 bg-black/50 z-40 hidden flex items-end sm:items-center justify-center">
+        <div class="bg-white w-full sm:max-w-md p-6 rounded-t-2xl sm:rounded-2xl h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold">งานที่ค้างส่ง</h3>
+                <button onclick="closeModal('modalSubmitList')" class="text-gray-500"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div id="pendingListContainer" class="overflow-y-auto flex-1 space-y-3">
+                <!-- List Items -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Submit Action Modal -->
+    <div id="modalSubmitAction" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center px-4">
+        <div class="bg-white w-full max-w-sm p-6 rounded-xl shadow-2xl">
+            <h3 class="font-bold text-lg mb-2">ส่งงาน: <span id="submitSubjectName" class="text-nsOrange"></span></h3>
+            <form onsubmit="confirmSubmitHW(event)" class="space-y-3">
+                <input type="hidden" id="submitHwId">
+                
+                <!-- เปลี่ยนจาก Link เป็น File Upload -->
+                <div>
+                    <label class="text-xs text-gray-500 mb-1 block">แนบภาพงาน (บังคับ)</label>
+                    <input type="file" id="submitFile" accept="image/*" required class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100 border rounded-lg cursor-pointer">
+                </div>
+
+                <textarea id="submitRemark" placeholder="หมายเหตุถึงครู (ถ้ามี)" class="w-full border rounded p-2"></textarea>
+                <div class="flex gap-2">
+                    <button type="button" onclick="closeModal('modalSubmitAction')" class="flex-1 bg-gray-200 py-2 rounded">ยกเลิก</button>
+                    <button type="submit" id="btnSubmitSave" class="flex-1 bg-green-600 text-white py-2 rounded flex items-center justify-center gap-2">ส่งงาน</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Detail Popup -->
+    <!-- ปรับ z-index เป็น z-[70] เพื่อให้ทับ Modal ทุกตัว -->
+    <div id="modalDetail" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center px-4" style="z-index: 70;">
+        <div class="bg-white w-full max-w-md p-6 rounded-xl shadow-lg relative overflow-y-auto max-h-[90vh]">
+            <button onclick="closeModal('modalDetail')" class="absolute top-4 right-4 text-gray-400 z-10 bg-white rounded-full p-1"><i class="fa-solid fa-times"></i></button>
+            <h3 class="text-xl font-bold text-nsOrange mb-2 pr-8" id="detailSubject">วิชา</h3>
+            <div class="space-y-2 text-sm text-gray-600">
+                <p><strong>ครูผู้สอน:</strong> <span id="detailTeacher"></span></p>
+                <p><strong>สั่งเมื่อ:</strong> <span id="detailAssign"></span></p>
+                <p><strong>กำหนดส่ง:</strong> <span id="detailDue"></span></p>
+                <div class="bg-gray-50 p-3 rounded border">
+                    <strong>รายละเอียด:</strong>
+                    <p id="detailDesc" class="mt-1 whitespace-pre-wrap"></p>
+                </div>
+                <div id="detailFileArea" class="mt-2"></div>
+                
+                <div id="detailActions" class="flex gap-2 mt-4 border-t pt-3 hidden">
+                   <button id="btnEditHW" class="text-blue-500 text-xs"><i class="fa-solid fa-edit"></i> แก้ไข</button>
+                   <button id="btnDelHW" class="text-red-500 text-xs"><i class="fa-solid fa-trash"></i> ลบ</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN JAVASCRIPT -->
+    <script>
+        // CONFIG
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwGUbpZoNAQe44kY8mcup5QDm7wHiAquO_Ud4YvyduA-KMiwAdy4C4_yKkN_Egc08S14g/exec"; 
+        
+        let currentUser = null;
+        let subjectsList = [];
+        let currentHomeworks = [];
+        let currentSubmissions = [];
+
+        // Global Data for Teacher
+        let teacherData = {
+            students: [],
+            homeworks: [],
+            studentSubmissions: {} 
+        };
+
+        // --- INIT & UTILS ---
+        
+        window.onload = function() {
+            populateClassOptions();
+            populateAssignmentNumbers(); 
+            checkSession();
+        };
+        
+        function populateAssignmentNumbers() {
+            const select = document.getElementById('hwNo');
+            if(!select) return;
+            for(let i = 1; i <= 20; i++) {
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.innerText = i;
+                select.appendChild(opt);
+            }
+        }
+
+        function showLoading(show, text) {
+            document.getElementById('loadingOverlay').classList.toggle('hidden', !show);
+            if(text) document.getElementById('loadingText').innerText = text;
+            else document.getElementById('loadingText').innerText = 'กำลังโหลดข้อมูล...';
+        }
+
+        function togglePassword(id) {
+            const input = document.getElementById(id);
+            input.type = input.type === "password" ? "text" : "password";
+        }
+
+        function showPage(pageId) {
+            ['loginScreen', 'registerScreen', 'studentDashboard', 'teacherDashboard', 'parentDashboard'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(pageId).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function populateClassOptions() {
+            const levels = ['1', '2', '3', '4', '5', '6'];
+            const rooms = ['1', '2', '3', '4', '5', '6', '7'];
+            let options = '<option value="" disabled selected>เลือกชั้นเรียน</option>';
+            levels.forEach(l => {
+                rooms.forEach(r => {
+                    options += `<option value="ม.${l}/${r}">ม.${l}/${r}</option>`;
+                });
+            });
+            document.getElementById('regClass').innerHTML = options;
+            document.getElementById('parentClassSelect').innerHTML = options;
+        }
+
+        function toggleRegDetail() {
+            const role = document.getElementById('regRole').value;
+            document.getElementById('classSelectDiv').classList.toggle('hidden', role !== 'teacher' && role !== 'student');
+            document.getElementById('studentSelectDiv').classList.toggle('hidden', role !== 'parent');
+        }
+
+        // --- API HANDLER ---
+
+        function requestAPI(params, callbackSuccess) {
+            const callbackName = 'cb_' + Math.round(100000 * Math.random());
+            window[callbackName] = function(data) {
+                delete window[callbackName];
+                document.body.removeChild(script);
+                callbackSuccess(data);
+            };
+
+            let queryString = `?callback=${callbackName}`;
+            for (let key in params) {
+                queryString += `&${key}=${encodeURIComponent(params[key])}`;
+            }
+
+            const script = document.createElement('script');
+            script.src = WEB_APP_URL + queryString;
+            script.onerror = function() {
+                showLoading(false);
+                Swal.fire('Error', 'ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้', 'error');
+            };
+            document.body.appendChild(script);
+        }
+        
+        function fetchAPIPromise(params) {
+            return new Promise((resolve, reject) => {
+                requestAPI(params, (res) => {
+                    resolve(res);
+                });
+            });
+        }
+
+        // --- AUTH ---
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnLogin');
+            const oldText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> กำลังเข้าสู่ระบบ...';
+
+            const u = document.getElementById('loginUsername').value;
+            const p = document.getElementById('loginPassword').value;
+            const remember = document.getElementById('rememberMe').checked;
+
+            requestAPI({ action: 'login', username: u, password: p }, (res) => {
+                btn.disabled = false;
+                btn.innerHTML = oldText;
+
+                if (res.status === 'success') {
+                    currentUser = res.user;
+                    if(remember) {
+                        localStorage.setItem('nsUser', JSON.stringify(currentUser));
+                    }
+                    routeUser();
+                } else {
+                    Swal.fire('Login Failed', res.message, 'error');
+                }
+            });
+        }
+
+        function checkSession() {
+            const saved = localStorage.getItem('nsUser');
+            if (saved) {
+                currentUser = JSON.parse(saved);
+                document.getElementById('loginUsername').value = currentUser.username; 
+                routeUser();
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('nsUser');
+            currentUser = null;
+            location.reload();
+        }
+
+        function routeUser() {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('userWidget').classList.remove('hidden');
+            document.getElementById('widgetName').innerText = currentUser.name;
+            document.getElementById('widgetRole').innerText = currentUser.role;
+
+            if (currentUser.role === 'student') {
+                loadStudentDashboard();
+            } else if (currentUser.role === 'teacher') {
+                loadTeacherDashboard();
+            } else if (currentUser.role === 'parent') {
+                loadParentDashboard();
+            }
+        }
+
+        function handleRegister(e) {
+            e.preventDefault();
+            const name = document.getElementById('regName').value;
+            const user = document.getElementById('regUsername').value;
+            const pass = document.getElementById('regPassword').value;
+            const role = document.getElementById('regRole').value;
+            let detail = "";
+
+            if(role === 'student' || role === 'teacher') {
+                detail = document.getElementById('regClass').value;
+                if(!detail) return Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกชั้นเรียน', 'warning');
+            } else if (role === 'parent') {
+                detail = document.getElementById('regStudentLink').value; 
+                if(!detail) return Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกนักเรียน', 'warning');
+            }
+            
+            const btn = document.getElementById('btnRegister');
+            const oldText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> กำลังบันทึก...';
+
+            requestAPI({
+                action: 'register',
+                name: name, username: user, password: pass, role: role, detail: detail
+            }, (res) => {
+                btn.disabled = false;
+                btn.innerHTML = oldText;
+
+                if(res.status === 'success') {
+                    Swal.fire('สำเร็จ', 'ลงทะเบียนเรียบร้อย กรุณาเข้าสู่ระบบ', 'success').then(() => {
+                        showPage('loginScreen');
+                    });
+                } else {
+                    Swal.fire('ผิดพลาด', res.message, 'error');
+                }
+            });
+        }
+
+        // --- PARENT HELPER: Find Student ---
+        function loadStudentsForParent(classRoom) {
+            if(!classRoom) return;
+            showLoading(true);
+            requestAPI({ action: 'get_students_by_class', class_room: classRoom }, (res) => {
+                showLoading(false);
+                const select = document.getElementById('regStudentLink');
+                select.innerHTML = '<option value="">-- เลือกนักเรียน --</option>';
+                res.data.forEach(st => {
+                    select.innerHTML += `<option value="${st.username}">${st.name} (${st.username})</option>`;
+                });
+            });
+        }
+
+        // --- STUDENT LOGIC ---
+
+        function loadStudentDashboard() {
+            showPage('studentDashboard');
+            showLoading(true);
+            // Fetch Homework and Submissions
+            requestAPI({ action: 'get_homework_student', class_room: currentUser.detail }, (hwRes) => {
+                currentHomeworks = hwRes.data;
+                requestAPI({ action: 'get_submissions_student', username: currentUser.username }, (subRes) => {
+                    currentSubmissions = subRes.data;
+                    renderStudentStats();
+                    renderHomeworkList(currentHomeworks, currentSubmissions, 'studentHWList');
+                    showLoading(false);
+                });
+            });
+            // Pre-load subjects
+            requestAPI({ action: 'get_subjects' }, (res) => {
+                subjectsList = res.data;
+                const sel = document.getElementById('hwSubject');
+                sel.innerHTML = '<option value="">เลือกวิชา</option>';
+                
+                subjectsList.sort((a,b) => {
+                    const codeA = (a.code || "").toString();
+                    const codeB = (b.code || "").toString();
+                    return codeA.localeCompare(codeB);
+                });
+
+                subjectsList.forEach(s => {
+                    const code = s.code ? `[${s.code}] ` : '';
+                    sel.innerHTML += `<option value="${s.name}" data-teacher="${s.teacher}">${code}${s.name}</option>`;
+                });
+            });
+        }
+
+        function renderStudentStats() {
+            const total = currentHomeworks.length;
+            const sent = currentSubmissions.filter(s => s.status === 'ส่งแล้ว').length;
+            const pending = total - sent;
+            
+            document.getElementById('stTotal').innerText = total;
+            document.getElementById('stSent').innerText = sent;
+            document.getElementById('stPending').innerText = pending;
+        }
+
+        function renderHomeworkList(hws, subs, containerId, isTeacherView = false) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            
+            hws.sort((a,b) => new Date(b.date_assign) - new Date(a.date_assign));
+            
+            if(hws.length === 0) {
+                 container.innerHTML = '<div class="text-center text-gray-400 py-4">ไม่มีรายการการบ้าน</div>';
+                 return;
+            }
+
+            hws.forEach(hw => {
+                const mySub = subs.find(s => s.homework_id === hw.id);
+                const status = mySub ? '<span class="text-green-600 text-xs bg-green-100 px-2 py-1 rounded">ส่งแล้ว</span>' : 
+                                       '<span class="text-red-500 text-xs bg-red-100 px-2 py-1 rounded">ค้างส่ง</span>';
+                
+                const dateStr = new Date(hw.date_assign).toLocaleDateString('th-TH', {day:'numeric', month:'short'});
+
+                let hwNoBadge = '';
+                if (hw.detail) {
+                    const match = hw.detail.match(/^\(งานชิ้นที่\s+(\d+)\)/);
+                    if(match) {
+                        hwNoBadge = `<div class="mb-1"><span class="inline-block bg-orange-100 text-orange-700 text-[10px] px-2 py-0.5 rounded-full">งานชิ้นที่ ${match[1]}</span></div>`;
+                    }
+                }
+
+                const div = document.createElement('div');
+                div.className = "bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center cursor-pointer hover:bg-gray-50";
+                div.innerHTML = `
+                    <div class="flex-1">
+                        <div class="flex justify-between items-start">
+                            <h4 class="font-bold text-gray-800">${hw.subject}</h4>
+                            ${status}
+                        </div>
+                        ${hwNoBadge}
+                        <p class="text-xs text-gray-500">${hw.teacher} | สั่ง: ${dateStr}</p>
+                        <p class="text-xs text-nsOrange mt-1">กำหนดส่ง: ${new Date(hw.date_due).toLocaleDateString('th-TH')}</p>
+                    </div>
+                `;
+                div.onclick = () => showDetail(hw, mySub, isTeacherView);
+                container.appendChild(div);
+            });
+        }
+
+        // New helper to extract ID from drive URL
+        function getDriveId(url) {
+            if (!url) return null;
+            const match = url.match(/\/d\/(.+?)\//);
+            if (match) return match[1];
+            const match2 = url.match(/id=(.+?)(&|$)/);
+            if (match2) return match2[1];
+            return null;
+        }
+
+        function showDetail(hw, sub, isTeacherView) {
+            document.getElementById('detailSubject').innerText = hw.subject;
+            document.getElementById('detailTeacher').innerText = hw.teacher;
+            document.getElementById('detailAssign').innerText = new Date(hw.date_assign).toLocaleDateString('th-TH');
+            document.getElementById('detailDue').innerText = new Date(hw.date_due).toLocaleDateString('th-TH');
+            document.getElementById('detailDesc').innerText = hw.detail;
+            
+            const fileArea = document.getElementById('detailFileArea');
+            fileArea.innerHTML = ''; // Clear previous content
+
+            // Helper to render image async (BASE64 Loader)
+            const renderImageAsync = (fileId, originalUrl, label) => {
+                const containerId = 'img_' + fileId + '_' + Math.random().toString(36).substr(2, 9);
+                const div = document.createElement('div');
+                div.className = "mt-4 mb-2 border-t pt-2";
+                
+                div.innerHTML = `
+                    <p class="text-sm font-bold text-gray-700 mb-2"><i class="fa-solid fa-image text-nsOrange"></i> ${label}</p>
+                    <div id="${containerId}" class="w-full h-48 bg-gray-100 rounded-lg flex flex-col items-center justify-center text-gray-400 animate-pulse border">
+                        <i class="fa-solid fa-spinner fa-spin fa-2x mb-2"></i>
+                        <span class="text-xs">กำลังโหลดรูปภาพ...</span>
+                    </div>
+                    <div class="text-right mt-1">
+                        <a href="${originalUrl}" target="_blank" class="text-nsOrange text-xs hover:underline"><i class="fa-solid fa-external-link-alt"></i> เปิดดูไฟล์ต้นฉบับ</a>
+                    </div>
+                `;
+                fileArea.appendChild(div);
+
+                // Fetch Base64
+                requestAPI({ action: 'get_image', id: fileId }, (res) => {
+                    const container = document.getElementById(containerId);
+                    if (!container) return; // Guard clause if modal closed/changed
+                    
+                    if (res.status === 'success') {
+                        container.className = "w-full rounded-lg shadow-sm border bg-gray-50 flex items-center justify-center overflow-hidden p-1";
+                        container.innerHTML = `<img src="${res.data}" class="max-w-full max-h-[60vh] object-contain rounded">`;
+                    } else {
+                        container.className = "w-full h-24 bg-red-50 rounded-lg border border-red-100 flex flex-col items-center justify-center text-red-400";
+                        container.innerHTML = `<i class="fa-solid fa-triangle-exclamation mb-1"></i><span class="text-xs">ไม่สามารถแสดงภาพตัวอย่างได้</span>`;
+                    }
+                });
+            };
+
+            // 1. Teacher's Attachment
+            if(hw.file_link) {
+                const id = getDriveId(hw.file_link);
+                if(id) {
+                    renderImageAsync(id, hw.file_link, 'ภาพคำสั่งงาน');
+                } else {
+                    fileArea.innerHTML += `<div class="mt-3 p-3 bg-gray-50 rounded border"><p class="text-xs font-bold text-gray-500 mb-1">ไฟล์แนบครู:</p><a href="${hw.file_link}" target="_blank" class="text-nsOrange underline text-sm break-all"><i class="fa-solid fa-paperclip"></i> ${hw.file_link}</a></div>`;
+                }
+            }
+
+            // 2. Student's Submission
+            if(sub && sub.file_link) {
+                const id = getDriveId(sub.file_link);
+                if(id) {
+                    renderImageAsync(id, sub.file_link, 'งานที่ส่งแล้ว');
+                } else {
+                    fileArea.innerHTML += `
+                        <div class="mt-3 p-3 bg-green-50 rounded border border-green-100">
+                            <p class="text-xs font-bold text-green-700 mb-1"><i class="fa-solid fa-check-circle"></i> งานที่ส่งแล้ว:</p>
+                            <a href="${sub.file_link}" target="_blank" class="text-green-600 underline text-sm break-all"><i class="fa-solid fa-file-check"></i> เปิดดูงานที่ส่ง</a>
+                        </div>`;
+                }
+                
+                if(sub.timestamp) {
+                    fileArea.innerHTML += `<p class="text-xs text-gray-400 mt-1 text-right"><i class="fa-regular fa-clock"></i> ส่งเมื่อ: ${new Date(sub.timestamp).toLocaleDateString('th-TH')}</p>`;
+                }
+            } else if (!sub) {
+                 fileArea.innerHTML += `<div class="mt-4 pt-3 border-t text-center"><span class="text-red-400 text-sm bg-red-50 px-3 py-1 rounded-full">ยังไม่ได้ส่งงาน</span></div>`;
+            }
+            
+            // Show Actions if needed
+            const actions = document.getElementById('detailActions');
+            actions.classList.add('hidden'); 
+            
+            document.getElementById('modalDetail').classList.remove('hidden');
+        }
+
+        function openRecordHW() {
+            document.getElementById('modalRecordHW').classList.remove('hidden');
+            document.getElementById('hwDate').valueAsDate = new Date();
+        }
+
+        function autoFillTeacher() {
+            const sel = document.getElementById('hwSubject');
+            const teacher = sel.options[sel.selectedIndex].dataset.teacher;
+            document.getElementById('hwTeacher').value = teacher || '';
+        }
+
+        function submitRecordHW(e) {
+            e.preventDefault();
+            
+            const fileInput = document.getElementById('hwFile');
+            if (fileInput.files.length === 0) {
+                return Swal.fire('แจ้งเตือน', 'กรุณาแนบภาพงาน', 'warning');
+            }
+            const file = fileInput.files[0];
+
+            const btn = document.getElementById('btnRecordSave');
+            const oldText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> กำลังบันทึก...';
+            
+            const hwNo = document.getElementById('hwNo').value;
+            const rawDetail = document.getElementById('hwDetail').value;
+            const combinedDetail = `(งานชิ้นที่ ${hwNo}) ${rawDetail}`;
+
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = function() {
+                const base64 = reader.result.split(',')[1]; 
+                
+                const params = new URLSearchParams();
+                params.append('action', 'save_homework');
+                params.append('date_assign', document.getElementById('hwDate').value);
+                params.append('subject', document.getElementById('hwSubject').value);
+                params.append('teacher', document.getElementById('hwTeacher').value);
+                params.append('detail', combinedDetail);
+                params.append('hw_no', hwNo); 
+                
+                params.append('date_due', document.getElementById('hwDueDate').value);
+                params.append('class_target', currentUser.detail);
+                params.append('recorder_name', currentUser.name);
+                params.append('file_base64', base64);
+                params.append('file_mime', file.type);
+                params.append('file_name', file.name);
+
+                fetch(WEB_APP_URL, {
+                    method: 'POST',
+                    body: params
+                })
+                .then(response => response.json())
+                .then(res => {
+                    btn.disabled = false;
+                    btn.innerHTML = oldText;
+
+                    if(res.status === 'success') {
+                        Swal.fire('สำเร็จ', 'บันทึกการบ้านเรียบร้อย', 'success');
+                        closeModal('modalRecordHW');
+                        loadStudentDashboard();
+                    } else {
+                        Swal.fire('แจ้งเตือน', res.message, 'warning');
+                    }
+                })
+                .catch(err => {
+                    btn.disabled = false;
+                    btn.innerHTML = oldText;
+
+                    console.error(err);
+                    Swal.fire('Info', 'ส่งข้อมูลเรียบร้อย (อาจมีการตอบกลับล่าช้า)', 'success');
+                    closeModal('modalRecordHW');
+                    loadStudentDashboard();
+                });
+            };
+            reader.onerror = function() {
+                btn.disabled = false;
+                btn.innerHTML = oldText;
+                Swal.fire('Error', 'ไม่สามารถอ่านไฟล์ได้', 'error');
+            };
+        }
+
+        function openSubmitHW() {
+            const pending = currentHomeworks.filter(hw => !currentSubmissions.find(s => s.homework_id === hw.id));
+            const list = document.getElementById('pendingListContainer');
+            list.innerHTML = '';
+            
+            if(pending.length === 0) {
+                list.innerHTML = '<p class="text-center text-gray-500 mt-10">ไม่มีงานค้างส่ง เยี่ยมมาก!</p>';
+            } else {
+                pending.forEach(hw => {
+                    const div = document.createElement('div');
+                    div.className = "p-3 border rounded-lg bg-gray-50 flex justify-between items-center";
+                    div.innerHTML = `
+                        <div>
+                            <div class="font-bold text-sm">${hw.subject}</div>
+                            <div class="text-xs text-gray-500">${hw.detail.substring(0,30)}...</div>
+                        </div>
+                        <button class="bg-nsOrange text-white text-xs px-3 py-1 rounded" onclick="actionSubmit('${hw.id}', '${hw.subject}')">ส่งงาน</button>
+                    `;
+                    list.appendChild(div);
+                });
+            }
+            document.getElementById('modalSubmitList').classList.remove('hidden');
+        }
+
+        function actionSubmit(hwId, subjectName) {
+            closeModal('modalSubmitList');
+            document.getElementById('submitHwId').value = hwId;
+            document.getElementById('submitSubjectName').innerText = subjectName;
+            document.getElementById('modalSubmitAction').classList.remove('hidden');
+        }
+
+        function confirmSubmitHW(e) {
+            e.preventDefault();
+            
+            const fileInput = document.getElementById('submitFile');
+            if (fileInput.files.length === 0) {
+                return Swal.fire('แจ้งเตือน', 'กรุณาแนบภาพงาน', 'warning');
+            }
+            const file = fileInput.files[0];
+
+            const btn = document.getElementById('btnSubmitSave');
+            const oldText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> กำลังส่ง...';
+
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = function() {
+                const base64 = reader.result.split(',')[1];
+                
+                const params = new URLSearchParams();
+                params.append('action', 'save_submission');
+                params.append('homework_id', document.getElementById('submitHwId').value);
+                params.append('student_username', currentUser.username);
+                params.append('student_name', currentUser.name);
+                params.append('remark', document.getElementById('submitRemark').value);
+                params.append('file_base64', base64);
+                params.append('file_mime', file.type);
+                params.append('file_name', file.name);
+
+                fetch(WEB_APP_URL, {
+                    method: 'POST',
+                    body: params
+                })
+                .then(response => response.json())
+                .then(res => {
+                    btn.disabled = false;
+                    btn.innerHTML = oldText;
+
+                    if(res.status === 'success') {
+                        Swal.fire('เยี่ยมมาก', 'ส่งงานเรียบร้อยแล้ว', 'success');
+                        closeModal('modalSubmitAction');
+                        loadStudentDashboard();
+                    } else {
+                        Swal.fire('Error', res.message, 'error');
+                    }
+                })
+                .catch(err => {
+                    btn.disabled = false;
+                    btn.innerHTML = oldText;
+
+                    console.error(err);
+                    Swal.fire('Info', 'ส่งข้อมูลเรียบร้อย (อาจมีการตอบกลับล่าช้า)', 'success');
+                    closeModal('modalSubmitAction');
+                    loadStudentDashboard();
+                });
+            };
+            reader.onerror = function() {
+                btn.disabled = false;
+                btn.innerHTML = oldText;
+                Swal.fire('Error', 'ไม่สามารถอ่านไฟล์ได้', 'error');
+            };
+        }
+
+        // --- TEACHER LOGIC ---
+
+        async function loadTeacherDashboard() {
+            showPage('teacherDashboard');
+            document.getElementById('teacherClassDisplay').innerText = currentUser.detail;
+            
+            showLoading(true, 'กำลังคำนวณสถิติห้องเรียน...');
+
+            try {
+                const hwRes = await fetchAPIPromise({ action: 'get_homework_student', class_room: currentUser.detail });
+                teacherData.homeworks = hwRes.data;
+
+                const stRes = await fetchAPIPromise({ action: 'get_students_by_class', class_room: currentUser.detail });
+                teacherData.students = stRes.data;
+
+                const sel = document.getElementById('teacherStudentSelect');
+                sel.innerHTML = '<option value="">-- เลือกรายชื่อ --</option>';
+                teacherData.students.forEach(st => {
+                    sel.innerHTML += `<option value="${st.username}">${st.name}</option>`;
+                });
+
+                let grandTotalAssign = teacherData.homeworks.length * teacherData.students.length;
+                let grandTotalSubmit = 0;
+
+                for (const st of teacherData.students) {
+                     const subRes = await fetchAPIPromise({ action: 'get_submissions_student', username: st.username });
+                     teacherData.studentSubmissions[st.username] = subRes.data;
+                     grandTotalSubmit += subRes.data.length; 
+                }
+
+                let pctSubmit = 0;
+                let pctPending = 0;
+                
+                if (grandTotalAssign > 0) {
+                    pctSubmit = (grandTotalSubmit / grandTotalAssign) * 100;
+                    pctPending = 100 - pctSubmit;
+                }
+
+                document.getElementById('tchTotalWorks').innerText = grandTotalAssign;
+                document.getElementById('tchSubmitPct').innerText = pctSubmit.toFixed(1) + '%';
+                document.getElementById('tchPendingPct').innerText = pctPending.toFixed(1) + '%';
+                
+                renderTeacherAllTable();
+
+            } catch (e) {
+                console.error(e);
+                Swal.fire('Error', 'เกิดข้อผิดพลาดในการโหลดข้อมูลห้องเรียน', 'error');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function renderTeacherAllTable() {
+            const tbody = document.getElementById('teacherAllTableBody');
+            tbody.innerHTML = '';
+            
+            teacherData.students.forEach(st => {
+                const mySubs = teacherData.studentSubmissions[st.username] || [];
+                const submittedCount = mySubs.length;
+                const totalHW = teacherData.homeworks.length;
+                const pendingCount = totalHW - submittedCount; 
+                
+                const tr = document.createElement('tr');
+                tr.className = "bg-white border-b hover:bg-gray-50 cursor-pointer";
+                tr.innerHTML = `
+                    <td class="px-2 py-3 font-medium text-gray-900">${st.name}</td>
+                    <td class="px-2 py-3 text-center text-green-600 font-bold">${submittedCount}</td>
+                    <td class="px-2 py-3 text-center text-red-600 font-bold">${pendingCount < 0 ? 0 : pendingCount}</td>
+                `;
+                tr.onclick = () => openStudentOverview(st);
+                tbody.appendChild(tr);
+            });
+        }
+
+        function openStudentOverview(student) {
+            const hws = teacherData.homeworks;
+            const subs = teacherData.studentSubmissions[student.username] || [];
+            
+            document.getElementById('modalOverviewName').innerText = student.name;
+            const container = document.getElementById('modalOverviewContent');
+            container.innerHTML = `<div id="modalOverviewList" class="space-y-2"></div>`;
+            
+            renderHomeworkList(hws, subs, 'modalOverviewList', true);
+            document.getElementById('modalStudentOverview').classList.remove('hidden');
+        }
+
+        function switchTeacherTab(tab) {
+             document.getElementById('tchTabIndividual').classList.toggle('hidden', tab !== 'individual');
+             document.getElementById('tchTabAll').classList.toggle('hidden', tab !== 'all');
+             
+             const btnInd = document.getElementById('btnTabIndividual');
+             const btnAll = document.getElementById('btnTabAll');
+             
+             if(tab === 'individual') {
+                 btnInd.className = "flex-1 py-2 text-center text-sm font-medium border-b-2 border-nsOrange text-nsOrange";
+                 btnAll.className = "flex-1 py-2 text-center text-sm font-medium text-gray-500 border-b-2 border-transparent";
+             } else {
+                 btnAll.className = "flex-1 py-2 text-center text-sm font-medium border-b-2 border-nsOrange text-nsOrange";
+                 btnInd.className = "flex-1 py-2 text-center text-sm font-medium text-gray-500 border-b-2 border-transparent";
+             }
+        }
+
+        function loadStudentDetailForTeacher(username) {
+            if(!username) return;
+            const student = teacherData.students.find(s => s.username === username);
+            if(student) {
+                const hws = teacherData.homeworks;
+                const subs = teacherData.studentSubmissions[username] || [];
+                
+                const total = hws.length;
+                const sent = subs.length;
+                const pending = total - sent;
+
+                const html = `
+                    <div class="grid grid-cols-3 gap-2 mb-4">
+                            <div class="bg-gray-100 p-2 rounded text-center"><span class="block text-xl font-bold">${total}</span>งานทั้งหมด</div>
+                            <div class="bg-green-100 p-2 rounded text-center text-green-700"><span class="block text-xl font-bold">${sent}</span>ส่งแล้ว</div>
+                            <div class="bg-red-100 p-2 rounded text-center text-red-700"><span class="block text-xl font-bold">${pending < 0 ? 0 : pending}</span>ค้างส่ง</div>
+                    </div>
+                    <div id="tchStudentList" class="space-y-2"></div>
+                `;
+                document.getElementById('studentDetailContainer').innerHTML = html;
+                renderHomeworkList(hws, subs, 'tchStudentList', true);
+            }
+        }
+
+        // --- PARENT LOGIC ---
+        function loadParentDashboard() {
+            showPage('parentDashboard');
+            const studentUsername = currentUser.detail;
+            showLoading(true);
+            
+            requestAPI({ action: 'get_student_detail', student_username: studentUsername }, (res) => {
+                showLoading(false);
+                if(res.status === 'success') {
+                    document.getElementById('parentStudentName').innerText = res.student.name;
+                    document.getElementById('parentStudentClass').innerText = res.student.class;
+                    
+                    const hws = res.homework;
+                    const subs = res.submissions;
+                    
+                    const total = hws.length;
+                    const sent = subs.filter(s => s.status === 'ส่งแล้ว').length;
+                    const pending = total - sent;
+
+                    const html = `
+                        <div class="grid grid-cols-3 gap-2 mb-4">
+                             <div class="bg-white p-2 rounded border text-center"><span class="block text-xl font-bold">${total}</span>งานทั้งหมด</div>
+                             <div class="bg-white p-2 rounded border text-center text-green-600"><span class="block text-xl font-bold">${sent}</span>ส่งแล้ว</div>
+                             <div class="bg-white p-2 rounded border text-center text-red-600"><span class="block text-xl font-bold">${pending}</span>ค้างส่ง</div>
+                        </div>
+                        <div id="parentHWList" class="space-y-2"></div>
+                    `;
+                    document.getElementById('parentContentArea').innerHTML = html;
+                    renderHomeworkList(hws, subs, 'parentHWList', true);
+                } else {
+                    document.getElementById('parentContentArea').innerHTML = '<p class="text-red-500">ไม่พบข้อมูลนักเรียน</p>';
+                }
+            });
+        }
+
+    </script>
+</body>
+</html>
