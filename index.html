@@ -75,7 +75,7 @@
                 </div>
             </div>
 
-            <!-- User Profile Widget (Hidden on Login) -->
+            <!-- User Profile Widget -->
             <div id="userWidget" class="hidden absolute top-4 right-4 text-right">
                 <div class="flex items-center gap-2 cursor-pointer" onclick="logout()">
                     <div class="text-xs hidden sm:block">
@@ -164,7 +164,7 @@
 
             <!-- 3. Student Dashboard -->
             <div id="studentDashboard" class="hidden space-y-6">
-                <!-- (Student Dashboard Content) -->
+                <!-- Stats Cards -->
                 <div class="grid grid-cols-3 gap-2 sm:gap-4">
                     <div class="bg-blue-50 p-3 rounded-xl text-center border border-blue-100">
                         <p class="text-2xl font-bold text-blue-600" id="stTotal">0</p>
@@ -179,6 +179,11 @@
                         <p class="text-xs text-gray-500">ค้างส่ง</p>
                     </div>
                 </div>
+                <!-- Refresh Button -->
+                <div class="text-right">
+                    <button onclick="loadStudentDashboard(true)" class="text-xs text-gray-500 hover:text-nsOrange"><i class="fa-solid fa-arrows-rotate"></i> อัปเดตข้อมูลล่าสุด</button>
+                </div>
+
                 <div class="grid grid-cols-2 gap-4">
                     <button onclick="openRecordHW()" class="bg-white p-4 rounded-xl shadow border border-gray-100 flex flex-col items-center gap-2 hover:bg-orange-50 transition">
                         <div class="bg-orange-100 w-12 h-12 rounded-full flex items-center justify-center text-nsOrange text-xl"><i class="fa-solid fa-pen-to-square"></i></div>
@@ -200,7 +205,10 @@
             <div id="teacherDashboard" class="hidden space-y-6">
                  <!-- Stats -->
                  <div class="bg-white p-4 rounded-xl shadow-sm border">
-                    <h3 class="font-bold text-gray-700 mb-3">ภาพรวมห้อง <span id="teacherClassDisplay"></span></h3>
+                    <div class="flex justify-between items-start mb-3">
+                        <h3 class="font-bold text-gray-700">ภาพรวมห้อง <span id="teacherClassDisplay"></span></h3>
+                        <button onclick="loadTeacherDashboard(true)" class="text-gray-400 hover:text-nsOrange"><i class="fa-solid fa-arrows-rotate"></i></button>
+                    </div>
                     <div class="grid grid-cols-2 gap-4 text-center">
                         <div>
                             <div class="text-green-500 font-bold text-xl" id="tchSubmitPct">...</div>
@@ -260,7 +268,7 @@
                         </button>
                     </div>
                     <div id="rankContentPending" class="block animate-fade-in">
-                        <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+                        <div class="bg-white rounde-xl shadow-sm border overflow-hidden">
                             <table class="w-full text-sm text-left">
                                 <thead class="bg-red-50 text-red-700 uppercase text-xs">
                                     <tr><th class="px-3 py-2">ชื่อ (คลิกดูงานค้าง)</th><th class="px-3 py-2 text-center">ค้าง (ชิ้น)</th></tr>
@@ -347,6 +355,10 @@
                     <p class="font-bold text-nsDark"><i class="fa-solid fa-child"></i> ข้อมูลนักเรียนในปกครอง</p>
                     <p id="parentStudentName" class="text-lg">เด็กชาย...</p>
                     <p id="parentStudentClass" class="text-sm text-gray-600">ชั้น...</p>
+                </div>
+                <!-- Refresh Button -->
+                <div class="text-right">
+                    <button onclick="loadParentDashboard(true)" class="text-xs text-gray-500 hover:text-nsOrange"><i class="fa-solid fa-arrows-rotate"></i> อัปเดตข้อมูลล่าสุด</button>
                 </div>
                 <div id="parentContentArea"></div>
                 <button onclick="logout()" class="w-full border border-red-500 text-red-500 py-2 rounded-lg hover:bg-red-50 transition mt-4"><i class="fa-solid fa-sign-out-alt"></i> ออกจากระบบ</button>
@@ -456,11 +468,67 @@
     <script>
         const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwGUbpZoNAQe44kY8mcup5QDm7wHiAquO_Ud4YvyduA-KMiwAdy4C4_yKkN_Egc08S14g/exec"; 
         
+        // CACHE SYSTEM
+        const CACHE_DURATION = 5 * 60 * 1000; // 5 mins
+        let dataCache = {};
+
         let currentUser = null;
         let subjectsList = [];
         let currentHomeworks = [];
         let currentSubmissions = [];
         let teacherData = { students: [], homeworks: [], studentSubmissions: {} };
+
+        // --- COMPRESSION HELPER ---
+        function compressImage(file, maxWidth, quality) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = event => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        let width = img.width;
+                        let height = img.height;
+                        if (width > maxWidth) {
+                            height = Math.round(height * maxWidth / width);
+                            width = maxWidth;
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = error => reject(error);
+                };
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        // --- CACHE HELPERS ---
+        function getCached(key) {
+            const item = dataCache[key];
+            if (!item) return null;
+            if (Date.now() > item.expiry) {
+                delete dataCache[key];
+                return null;
+            }
+            return item.data;
+        }
+
+        function setCached(key, data) {
+            dataCache[key] = {
+                data: data,
+                expiry: Date.now() + CACHE_DURATION
+            };
+        }
+
+        function clearCache(prefix) {
+            Object.keys(dataCache).forEach(key => {
+                if (key.startsWith(prefix) || prefix === 'ALL') delete dataCache[key];
+            });
+        }
 
         window.onload = function() {
             populateClassOptions();
@@ -552,28 +620,125 @@
             });
         }
 
-        // --- AUTH ---
-        function handleLogin(e) {
+        async function fetchInitialData() {
+            if (!currentUser) return;
+            showLoading(true, 'กำลังเตรียมข้อมูลระบบ...');
+            
+            try {
+                const promises = [];
+                
+                if (currentUser.role === 'student') {
+                    const p1 = fetchAPIPromise({ action: 'get_homework_student', class_room: currentUser.detail });
+                    const p2 = fetchAPIPromise({ action: 'get_submissions_student', username: currentUser.username });
+                    const p3 = fetchAPIPromise({ action: 'get_subjects' });
+                    
+                    const [hwRes, subRes, subjRes] = await Promise.all([p1, p2, p3]);
+                    
+                    currentHomeworks = hwRes.data || [];
+                    currentSubmissions = subRes.data || [];
+                    setCached(`student_dash_${currentUser.detail}_${currentUser.username}`, { 
+                        homeworks: currentHomeworks, 
+                        submissions: currentSubmissions 
+                    });
+                    
+                    if(subjRes.status === 'success') {
+                        setCached('subjects_list', subjRes.data);
+                        subjectsList = subjRes.data;
+                    }
+
+                } else if (currentUser.role === 'teacher') {
+                    const p1 = fetchAPIPromise({ action: 'get_teacher_dashboard_data', class_room: currentUser.detail });
+                    const p2 = fetchAPIPromise({ action: 'get_semester_config' });
+                    
+                    const [dashRes, configRes] = await Promise.all([p1, p2]);
+                    
+                    if (dashRes.status === 'success') {
+                         teacherData.homeworks = dashRes.homeworks; 
+                         teacherData.students = dashRes.students;
+                         teacherData.studentSubmissions = {};
+                         
+                         teacherData.students.forEach(st => teacherData.studentSubmissions[String(st.username)] = []);
+                         dashRes.submissions.forEach(sub => {
+                             const uKey = String(sub.student_username);
+                             if(teacherData.studentSubmissions[uKey]) teacherData.studentSubmissions[uKey].push(sub);
+                         });
+                         
+                         let totalHW = teacherData.homeworks.length * teacherData.students.length;
+                         let totalSub = dashRes.submissions.length;
+                         
+                         setCached(`teacher_dash_${currentUser.detail}`, {
+                             homeworks: teacherData.homeworks,
+                             students: teacherData.students,
+                             studentSubmissions: teacherData.studentSubmissions,
+                             stats: { totalHW, totalSub }
+                         });
+                    }
+                    
+                    if (configRes.status === 'success') {
+                        setCached('semester_config', configRes.data);
+                    }
+
+                } else if (currentUser.role === 'parent') {
+                    const res = await fetchAPIPromise({ action: 'get_student_detail', student_username: currentUser.detail });
+                    if (res.status === 'success') {
+                         setCached(`parent_dash_${currentUser.detail}`, { 
+                             homeworks: res.homework || [], 
+                             submissions: res.submissions || [] 
+                         });
+                    }
+                }
+            } catch (e) {
+                console.error("Pre-fetch failed", e);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        async function handleLogin(e) {
             e.preventDefault();
-            const btn = document.getElementById('btnLogin'); const oldText = btn.innerHTML;
-            btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
-            const u = document.getElementById('loginUsername').value; const p = document.getElementById('loginPassword').value;
-            requestAPI({ action: 'login', username: u, password: p }, (res) => {
-                btn.disabled = false; btn.innerHTML = oldText;
+            const btn = document.getElementById('btnLogin');
+            const oldText = btn.innerHTML;
+            btn.disabled = true; 
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> กำลังเข้าสู่ระบบ...';
+            
+            const u = document.getElementById('loginUsername').value;
+            const p = document.getElementById('loginPassword').value;
+
+            try {
+                const res = await fetchAPIPromise({ action: 'login', username: u, password: p });
                 if (res.status === 'success') {
                     currentUser = res.user;
-                    if(document.getElementById('rememberMe').checked) localStorage.setItem('nsUser', JSON.stringify(currentUser));
+                    if(document.getElementById('rememberMe').checked) {
+                        localStorage.setItem('nsUser', JSON.stringify(currentUser));
+                    }
+                    await fetchInitialData();
                     routeUser();
-                } else Swal.fire('Login Failed', res.message, 'error');
-            });
+                } else {
+                    Swal.fire('Login Failed', res.message, 'error');
+                }
+            } catch (err) {
+                 Swal.fire('Error', 'Connection Error', 'error');
+            } finally {
+                btn.disabled = false; 
+                btn.innerHTML = oldText;
+            }
         }
 
-        function checkSession() {
+        async function checkSession() {
             const saved = localStorage.getItem('nsUser');
-            if (saved) { currentUser = JSON.parse(saved); document.getElementById('loginUsername').value = currentUser.username; routeUser(); }
+            if (saved) { 
+                currentUser = JSON.parse(saved); 
+                await fetchInitialData();
+                routeUser(); 
+            }
         }
 
-        function logout() { localStorage.removeItem('nsUser'); currentUser = null; location.reload(); }
+        function logout() { 
+            localStorage.removeItem('nsUser'); 
+            currentUser = null; 
+            clearCache('ALL'); 
+            location.reload(); 
+        }
 
         function routeUser() {
             document.getElementById('loginScreen').classList.add('hidden');
@@ -619,7 +784,6 @@
             });
         }
 
-        // --- GLOBAL SETTING ---
         function loadGlobalSemester() {
             requestAPI({ action: 'get_semester_config' }, (res) => {
                 if(res.status === 'success') {
@@ -635,52 +799,68 @@
             showLoading(true, 'กำลังบันทึก...');
             requestAPI({ action: 'save_semester_config', term: term, year: year }, (res) => {
                 showLoading(false);
-                if(res.status === 'success') Swal.fire('สำเร็จ', 'บันทึกการตั้งค่าแล้ว', 'success');
+                if(res.status === 'success') {
+                    clearCache('ALL'); 
+                    Swal.fire('สำเร็จ', 'บันทึกการตั้งค่าแล้ว', 'success');
+                }
                 else Swal.fire('Error', res.message, 'error');
             });
         }
 
-        // --- SUBJECT MANAGEMENT (NEW) ---
         function loadSubjectsAdmin() {
             const term = document.getElementById('subFilterTerm').value;
             const year = document.getElementById('subFilterYear').value;
+            const cacheKey = `subjects_admin_${currentUser.username}_${term}_${year}`;
+            const cached = getCached(cacheKey);
+
             const tbody = document.getElementById('subjectTableBody');
+            
+            if (cached) {
+                renderSubjectsTable(cached);
+                return;
+            }
+
             tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4"><i class="fa-solid fa-circle-notch fa-spin"></i> กำลังโหลด...</td></tr>';
             
-            // Pass username to server for strict filtering
             fetchAPIPromise({ 
                 action: 'get_subjects_admin', 
                 term: term, 
                 year: year, 
                 username: currentUser.username 
             }).then((res) => {
-                tbody.innerHTML = '';
-                if(res.status === 'success' && res.data.length > 0) {
-                    res.data.forEach(sub => {
-                        const tr = document.createElement('tr');
-                        tr.className = 'border-b hover:bg-gray-50';
-                        tr.innerHTML = `
-                            <td class="px-3 py-2 text-gray-900 font-medium">${sub.code}</td>
-                            <td class="px-3 py-2 text-gray-700">${sub.name}</td>
-                            <td class="px-3 py-2 text-gray-500">${sub.teacher}</td>
-                            <td class="px-3 py-2 text-gray-500">${sub.level || '-'}</td>
-                            <td class="px-3 py-2 text-gray-500">${sub.term || '-'}</td>
-                            <td class="px-3 py-2 text-right">
-                                <button onclick="editSubjectPopup('${sub.id}', '${sub.code}', '${sub.name}', '${sub.teacher}', '${sub.level||''}')" class="text-blue-500 hover:text-blue-700 mr-2"><i class="fa-solid fa-edit"></i></button>
-                                <button onclick="deleteSubject('${sub.id}')" class="text-red-500 hover:text-red-700"><i class="fa-solid fa-trash"></i></button>
-                            </td>
-                        `;
-                        tbody.appendChild(tr);
-                    });
-                } else {
-                    const teacherClass = res.teacherClass || currentUser.detail || "";
-                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-gray-400">ไม่พบรายวิชาสำหรับห้อง ${teacherClass} (ภาคเรียน ${term}/${year})</td></tr>`;
-                }
+                setCached(cacheKey, res); 
+                renderSubjectsTable(res);
             });
         }
 
+        function renderSubjectsTable(res) {
+            const tbody = document.getElementById('subjectTableBody');
+            tbody.innerHTML = '';
+            if(res.status === 'success' && res.data.length > 0) {
+                res.data.forEach(sub => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'border-b hover:bg-gray-50';
+                    tr.innerHTML = `
+                        <td class="px-3 py-2 text-gray-900 font-medium">${sub.code}</td>
+                        <td class="px-3 py-2 text-gray-700">${sub.name}</td>
+                        <td class="px-3 py-2 text-gray-500">${sub.teacher}</td>
+                        <td class="px-3 py-2 text-gray-500">${sub.level || '-'}</td>
+                        <td class="px-3 py-2 text-gray-500">${sub.term || '-'}</td>
+                        <td class="px-3 py-2 text-right">
+                            <button onclick="editSubjectPopup('${sub.id}', '${sub.code}', '${sub.name}', '${sub.teacher}', '${sub.level||''}')" class="text-blue-500 hover:text-blue-700 mr-2"><i class="fa-solid fa-edit"></i></button>
+                            <button onclick="deleteSubject('${sub.id}')" class="text-red-500 hover:text-red-700"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } else {
+                const teacherClass = res.teacherClass || currentUser.detail || "";
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-gray-400">ไม่พบรายวิชาสำหรับห้อง ${teacherClass}</td></tr>`;
+            }
+        }
+
         function handleExcelUpload() {
-            const fileInput = document.getElementById('excelFile');
+             const fileInput = document.getElementById('excelFile');
             if(!fileInput.files.length) return Swal.fire('Warning', 'กรุณาเลือกไฟล์', 'warning');
             
             const file = fileInput.files[0];
@@ -702,8 +882,6 @@
                     const term = document.getElementById('subFilterTerm').value;
                     const year = document.getElementById('subFilterYear').value;
                     
-                    // Fixed Fetch with Headers to prevent CORS Preflight
-                    // FIX: Add action to URL because GAS e.parameter doesn't parse JSON body
                     fetch(WEB_APP_URL + "?action=import_subjects", {
                         method: 'POST',
                         redirect: "follow", 
@@ -720,6 +898,7 @@
                     .then(res => {
                         showLoading(false);
                         if(res.status === 'success') {
+                            clearCache('subjects_admin_'); 
                             Swal.fire('สำเร็จ', res.message, 'success');
                             loadSubjectsAdmin();
                             fileInput.value = '';
@@ -742,11 +921,10 @@
         }
 
         function addSubjectRow() {
-            const tbody = document.getElementById('subjectTableBody');
+             const tbody = document.getElementById('subjectTableBody');
             const tr = document.createElement('tr');
             tr.className = 'bg-orange-50 border-b';
             const currentTerm = document.getElementById('subFilterTerm').value;
-            // Pre-fill Advisor Level (Use detail directly)
             const advisorLevel = currentUser.detail || "";
 
             tr.innerHTML = `
@@ -757,7 +935,6 @@
                 <td class="px-1 py-2 text-center text-gray-500 text-xs pt-3">${currentTerm}</td>
                 <td class="px-1 py-2 text-right text-xs text-gray-400"><i class="fa-solid fa-save"></i> Auto</td>
             `;
-            // Remove "No data" message
             if(tbody.innerText.includes('ไม่พบ')) tbody.innerHTML = '';
             tbody.appendChild(tr);
             tr.querySelector('input').focus();
@@ -781,7 +958,8 @@
                     action: 'save_subject', id: id, code: code, name: name, teacher: teacher, level: level, term: term, year: year 
                 }, (res) => {
                     if(res.status === 'success') {
-                        loadSubjectsAdmin(); // Reload table to reflect changes cleanly
+                        clearCache('subjects_admin_'); 
+                        loadSubjectsAdmin(); 
                     } else {
                         inputs.forEach(i => i.disabled = false);
                         Swal.fire('Error', res.message, 'error');
@@ -791,7 +969,7 @@
         }
 
         function editSubjectPopup(id, code, name, teacher, level) {
-            document.getElementById('editSubId').value = id;
+             document.getElementById('editSubId').value = id;
             document.getElementById('editSubCode').value = code;
             document.getElementById('editSubName').value = name;
             document.getElementById('editSubTeacher').value = teacher;
@@ -817,6 +995,7 @@
                 showLoading(false);
                 if(res.status === 'success') {
                     closeModal('modalEditSubject');
+                    clearCache('subjects_admin_'); 
                     loadSubjectsAdmin();
                     Swal.fire('สำเร็จ', 'บันทึกข้อมูลเรียบร้อย', 'success');
                 } else {
@@ -838,7 +1017,10 @@
             }).then((result) => {
                 if (result.isConfirmed) {
                     requestAPI({ action: 'delete_subject', id: id }, (res) => {
-                        if(res.status === 'success') loadSubjectsAdmin();
+                        if(res.status === 'success') {
+                            clearCache('subjects_admin_');
+                            loadSubjectsAdmin();
+                        }
                         else Swal.fire('Error', res.message, 'error');
                     });
                 }
@@ -853,20 +1035,49 @@
             XLSX.writeFile(wb, "Subject_Template.xlsx");
         }
 
-        function loadStudentDashboard() {
-            showPage('studentDashboard'); showLoading(true);
+        function loadStudentDashboard(forceRefresh = false) {
+            showPage('studentDashboard');
+            const cacheKey = `student_dash_${currentUser.detail}_${currentUser.username}`;
+            const cached = getCached(cacheKey);
+
+            if (!forceRefresh && cached) {
+                currentHomeworks = cached.homeworks;
+                currentSubmissions = cached.submissions;
+                renderStudentStats(); 
+                renderHomeworkList(currentHomeworks, currentSubmissions, 'studentHWList');
+                const cachedSub = getCached('subjects_list');
+                if(cachedSub) populateSubjectDropdown(cachedSub);
+                else fetchSubjects();
+                return;
+            }
+
+            showLoading(true);
             requestAPI({ action: 'get_homework_student', class_room: currentUser.detail }, (hwRes) => {
                 currentHomeworks = hwRes.data || [];
                 requestAPI({ action: 'get_submissions_student', username: currentUser.username }, (subRes) => {
                     currentSubmissions = subRes.data || [];
-                    renderStudentStats(); renderHomeworkList(currentHomeworks, currentSubmissions, 'studentHWList'); showLoading(false);
+                    setCached(cacheKey, { homeworks: currentHomeworks, submissions: currentSubmissions });
+                    renderStudentStats(); 
+                    renderHomeworkList(currentHomeworks, currentSubmissions, 'studentHWList'); 
+                    fetchSubjects(); 
+                    showLoading(false);
                 });
             });
-            requestAPI({ action: 'get_subjects' }, (res) => {
-                subjectsList = res.data; const sel = document.getElementById('hwSubject'); sel.innerHTML = '<option value="">เลือกวิชา</option>';
-                subjectsList.sort((a,b) => (a.code||"").localeCompare(b.code||""));
-                subjectsList.forEach(s => { sel.innerHTML += `<option value="${s.name}" data-teacher="${s.teacher}">${s.code ? '['+s.code+'] ' : ''}${s.name}</option>`; });
+        }
+
+        function fetchSubjects() {
+             requestAPI({ action: 'get_subjects' }, (res) => {
+                setCached('subjects_list', res.data);
+                populateSubjectDropdown(res.data);
             });
+        }
+
+        function populateSubjectDropdown(data) {
+            subjectsList = data; 
+            const sel = document.getElementById('hwSubject'); 
+            sel.innerHTML = '<option value="">เลือกวิชา</option>';
+            subjectsList.sort((a,b) => (a.code||"").localeCompare(b.code||""));
+            subjectsList.forEach(s => { sel.innerHTML += `<option value="${s.name}" data-teacher="${s.teacher}">${s.code ? '['+s.code+'] ' : ''}${s.name}</option>`; });
         }
 
         function renderStudentStats() {
@@ -876,43 +1087,68 @@
             document.getElementById('stPending').innerText = currentHomeworks.length - sent;
         }
 
-        function loadTeacherDashboard() {
-            showPage('teacherDashboard'); document.getElementById('teacherClassDisplay').innerText = currentUser.detail;
+        async function loadTeacherDashboard(forceRefresh = false) {
+            showPage('teacherDashboard'); 
+            document.getElementById('teacherClassDisplay').innerText = currentUser.detail;
+            
+            const cacheKey = `teacher_dash_${currentUser.detail}`;
+            const cached = getCached(cacheKey);
+
+            if (!forceRefresh && cached) {
+                teacherData.homeworks = cached.homeworks; 
+                teacherData.students = cached.students;
+                teacherData.studentSubmissions = cached.studentSubmissions;
+                updateTeacherUI(cached.stats);
+                return;
+            }
+
             showLoading(true, 'กำลังโหลดข้อมูล...');
-            // Switch to individual tab default
             switchTeacherTab('individual'); 
             
-            // Load Base Data
             fetchAPIPromise({ action: 'get_teacher_dashboard_data', class_room: currentUser.detail }).then(res => {
                 if (res.status === 'success') {
-                    teacherData.homeworks = res.homeworks; teacherData.students = res.students;
+                    teacherData.homeworks = res.homeworks; 
+                    teacherData.students = res.students;
                     teacherData.studentSubmissions = {};
+                    
                     teacherData.students.forEach(st => teacherData.studentSubmissions[String(st.username)] = []);
                     res.submissions.forEach(sub => {
                         const uKey = String(sub.student_username);
                         if(teacherData.studentSubmissions[uKey]) teacherData.studentSubmissions[uKey].push(sub);
                     });
                     
-                    const sel = document.getElementById('teacherStudentSelect');
-                    sel.innerHTML = '<option value="">-- เลือกรายชื่อ --</option>';
-                    teacherData.students.forEach(st => { sel.innerHTML += `<option value="${st.username}">${st.name}</option>`; });
-
                     let totalHW = teacherData.homeworks.length * teacherData.students.length;
                     let totalSub = res.submissions.length;
-                    document.getElementById('tchTotalWorks').innerText = totalHW;
-                    document.getElementById('tchSubmitPct').innerText = totalHW > 0 ? ((totalSub/totalHW)*100).toFixed(1) + '%' : '0%';
-                    document.getElementById('tchPendingPct').innerText = totalHW > 0 ? (100 - ((totalSub/totalHW)*100)).toFixed(1) + '%' : '0%';
-                    renderTeacherAllTable();
+                    
+                    const stats = { totalHW, totalSub };
+                    setCached(cacheKey, {
+                        homeworks: teacherData.homeworks,
+                        students: teacherData.students,
+                        studentSubmissions: teacherData.studentSubmissions,
+                        stats: stats
+                    });
+
+                    updateTeacherUI(stats);
                 }
                 showLoading(false);
             });
+        }
+
+        function updateTeacherUI(stats) {
+            const sel = document.getElementById('teacherStudentSelect');
+            sel.innerHTML = '<option value="">-- เลือกรายชื่อ --</option>';
+            teacherData.students.forEach(st => { sel.innerHTML += `<option value="${st.username}">${st.name}</option>`; });
+
+            document.getElementById('tchTotalWorks').innerText = stats.totalHW;
+            document.getElementById('tchSubmitPct').innerText = stats.totalHW > 0 ? ((stats.totalSub/stats.totalHW)*100).toFixed(1) + '%' : '0%';
+            document.getElementById('tchPendingPct').innerText = stats.totalHW > 0 ? (100 - ((stats.totalSub/stats.totalHW)*100)).toFixed(1) + '%' : '0%';
+            renderTeacherAllTable();
         }
 
         function switchTeacherTab(tab) {
              ['tchTabIndividual', 'tchTabAll', 'tchTabRank', 'tchTabSubjects'].forEach(id => document.getElementById(id).classList.add('hidden'));
              document.getElementById(tab === 'individual' ? 'tchTabIndividual' : tab === 'all' ? 'tchTabAll' : tab === 'rank' ? 'tchTabRank' : 'tchTabSubjects').classList.remove('hidden');
              
-             // Update styles
              ['btnTabIndividual', 'btnTabAll', 'btnTabRank', 'btnTabSubjects'].forEach(id => {
                  document.getElementById(id).className = "flex-1 min-w-[80px] py-2 text-center text-sm font-medium text-gray-500 border-b-2 border-transparent";
              });
@@ -924,7 +1160,7 @@
         }
 
         function renderTeacherRankings() {
-            const pendingBody = document.getElementById('rankPendingBody');
+             const pendingBody = document.getElementById('rankPendingBody');
             const submittedBody = document.getElementById('rankSubmittedBody');
             pendingBody.innerHTML = ''; submittedBody.innerHTML = '';
             
@@ -945,7 +1181,7 @@
         }
 
         function switchRankSubTab(sub) {
-            document.getElementById('rankContentPending').classList.toggle('hidden', sub !== 'pending');
+             document.getElementById('rankContentPending').classList.toggle('hidden', sub !== 'pending');
             document.getElementById('rankContentSubmitted').classList.toggle('hidden', sub !== 'submitted');
             document.getElementById('btnRankPending').className = sub === 'pending' ? "flex-1 px-4 py-2 rounded-full text-sm font-bold bg-white text-red-600 shadow border" : "flex-1 px-4 py-2 rounded-full text-sm text-gray-500";
             document.getElementById('btnRankSubmitted').className = sub === 'submitted' ? "flex-1 px-4 py-2 rounded-full text-sm font-bold bg-white text-green-600 shadow border" : "flex-1 px-4 py-2 rounded-full text-sm text-gray-500";
@@ -974,125 +1210,53 @@
             });
         }
         
-        function renderHomeworkList(hws, subs, containerId, isTeacherView = false) {
-            const container = document.getElementById(containerId);
-            container.innerHTML = '';
-            
-            // Fix: Defensive programming
-            if (!Array.isArray(hws)) hws = [];
-            const safeSubs = Array.isArray(subs) ? subs : [];
-
-            // Sort desc by assign date
-            hws.sort((a,b) => new Date(b.date_assign) - new Date(a.date_assign));
-            
-            if(hws.length === 0) {
-                 container.innerHTML = '<div class="text-center text-gray-400 py-4">ไม่มีรายการการบ้าน</div>';
-                 return;
-            }
-
+        function renderHomeworkList(hws, subs, id, isTeacher) {
+             const c = document.getElementById(id); c.innerHTML = '';
+            if(!hws.length) { c.innerHTML='<div class="text-center py-4 text-gray-400">ไม่มีรายการ</div>'; return; }
+            hws.sort((a,b)=>new Date(b.date_assign)-new Date(a.date_assign));
             hws.forEach(hw => {
-                const mySub = safeSubs.find(s => s.homework_id === hw.id);
-                const status = mySub ? '<span class="text-green-600 text-xs bg-green-100 px-2 py-1 rounded">ส่งแล้ว</span>' : 
-                                       '<span class="text-red-500 text-xs bg-red-100 px-2 py-1 rounded">ค้างส่ง</span>';
+                const s = subs.find(x=>x.homework_id==hw.id);
+                const status = s ? '<span class="text-green-600 text-xs bg-green-100 px-2 rounded">ส่งแล้ว</span>' : '<span class="text-red-500 text-xs bg-red-100 px-2 rounded">ค้างส่ง</span>';
+                let badge = '';
+                const m = (hw.detail||'').match(/^\(งานชิ้นที่\s+(\d+)\)/);
+                if(m) badge = `<span class="bg-orange-100 text-orange-700 text-[10px] px-2 rounded-full">ชิ้นที่ ${m[1]}</span>`;
                 
-                // Format dates with fallback
                 const dAssign = hw.date_assign ? new Date(hw.date_assign) : new Date();
                 const dDue = hw.date_due ? new Date(hw.date_due) : null;
                 const dateStr = dAssign.toLocaleDateString('th-TH', {day:'numeric', month:'short'});
                 const dueStr = dDue ? dDue.toLocaleDateString('th-TH') : '-';
 
-                let hwNoBadge = '';
-                if (hw.detail) {
-                    const match = hw.detail.match(/^\(งานชิ้นที่\s+(\d+)\)/);
-                    if(match) {
-                        hwNoBadge = `<div class="mb-1"><span class="inline-block bg-orange-100 text-orange-700 text-[10px] px-2 py-0.5 rounded-full">งานชิ้นที่ ${match[1]}</span></div>`;
-                    }
-                }
-
                 const div = document.createElement('div');
-                div.className = "bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center cursor-pointer hover:bg-gray-50";
-                div.innerHTML = `
-                    <div class="flex-1">
-                        <div class="flex justify-between items-start">
-                            <h4 class="font-bold text-gray-800">${hw.subject}</h4>
-                            ${status}
-                        </div>
-                        ${hwNoBadge}
-                        <p class="text-xs text-gray-500">${hw.teacher} | สั่ง: ${dateStr}</p>
-                        <p class="text-xs text-nsOrange mt-1">กำหนดส่ง: ${dueStr}</p>
-                    </div>
-                `;
-                div.onclick = () => showDetail(hw, mySub, isTeacherView);
-                container.appendChild(div);
+                div.className = 'bg-white p-3 rounded border shadow-sm cursor-pointer';
+                div.innerHTML = `<div class="flex justify-between"><b>${hw.subject}</b>${status}</div><div class="mb-1">${badge}</div><div class="text-xs text-gray-500">${hw.teacher} | สั่ง: ${dateStr} | ส่ง: ${dueStr}</div>`;
+                div.onclick = () => showDetail(hw, s, isTeacher);
+                c.appendChild(div);
             });
         }
 
         function getDriveId(url) { if(!url) return null; const m = url.match(/\/d\/(.+?)\//); return m ? m[1] : (url.match(/id=(.+?)(&|$)/) || [])[1]; }
-        function showDetail(hw, sub, isTeacherView) {
-            document.getElementById('detailSubject').innerText = hw.subject;
+        function showDetail(hw, s, isT) {
+             document.getElementById('detailSubject').innerText = hw.subject;
             document.getElementById('detailTeacher').innerText = hw.teacher;
-            
-            // Fix: Populate Dates
             const dAssign = hw.date_assign ? new Date(hw.date_assign) : new Date();
             const dDue = hw.date_due ? new Date(hw.date_due) : null;
             document.getElementById('detailAssign').innerText = dAssign.toLocaleDateString('th-TH');
             document.getElementById('detailDue').innerText = dDue ? dDue.toLocaleDateString('th-TH') : '-';
-            
             document.getElementById('detailDesc').innerText = hw.detail;
+            const area = document.getElementById('detailFileArea'); area.innerHTML = '';
             
-            const fileArea = document.getElementById('detailFileArea');
-            fileArea.innerHTML = ''; // Clear previous content
-
-            // Helper to render image async (BASE64 Loader)
-            const renderImageAsync = (fileId, originalUrl, label) => {
-                const containerId = 'img_' + fileId + '_' + Math.random().toString(36).substr(2, 9);
-                const div = document.createElement('div');
-                div.className = "mt-4 mb-2 border-t pt-2";
-                div.innerHTML = `
-                    <p class="text-sm font-bold text-gray-700 mb-2"><i class="fa-solid fa-image text-nsOrange"></i> ${label}</p>
-                    <div id="${containerId}" class="w-full h-48 bg-gray-100 rounded-lg flex flex-col items-center justify-center text-gray-400 animate-pulse border">
-                        <i class="fa-solid fa-spinner fa-spin fa-2x mb-2"></i>
-                        <span class="text-xs">กำลังโหลดรูปภาพ...</span>
-                    </div>
-                    <div class="text-right mt-1">
-                        <a href="${originalUrl}" target="_blank" class="text-nsOrange text-xs hover:underline"><i class="fa-solid fa-external-link-alt"></i> เปิดดูไฟล์ต้นฉบับ</a>
-                    </div>
-                `;
-                fileArea.appendChild(div);
-
-                requestAPI({ action: 'get_image', id: fileId }, (res) => {
-                    const container = document.getElementById(containerId);
-                    if (!container) return; 
-                    if (res.status === 'success') {
-                        container.className = "w-full rounded-lg shadow-sm border bg-gray-50 flex items-center justify-center overflow-hidden p-1";
-                        container.innerHTML = `<img src="${res.data}" class="max-w-full max-h-[60vh] object-contain rounded">`;
-                    } else {
-                        container.className = "w-full h-24 bg-red-50 rounded-lg border border-red-100 flex flex-col items-center justify-center text-red-400";
-                        container.innerHTML = `<i class="fa-solid fa-triangle-exclamation mb-1"></i><span class="text-xs">ไม่สามารถแสดงภาพตัวอย่างได้</span>`;
-                    }
+            const renderImg = (fid, url, label) => {
+                const cid = 'img_' + Math.random().toString(36).substr(2,9);
+                area.innerHTML += `<div class="mt-2 border-t pt-2"><p class="text-xs font-bold">${label}</p><div id="${cid}" class="w-full h-40 bg-gray-100 flex items-center justify-center animate-pulse">Loading...</div></div>`;
+                requestAPI({action:'get_image', id:fid}, r => {
+                    const el = document.getElementById(cid);
+                    if(el && r.status=='success') el.outerHTML = `<img src="${r.data}" class="w-full rounded border mt-1">`;
+                    else if(el) el.innerHTML = 'Error loading image';
                 });
             };
 
-            // 1. Teacher's Attachment
-            if(hw.file_link) {
-                const id = getDriveId(hw.file_link);
-                if(id) renderImageAsync(id, hw.file_link, 'ไฟล์แนบครู');
-                else fileArea.innerHTML += `<div class="mt-3 p-3 bg-gray-50 rounded border"><p class="text-xs font-bold text-gray-500 mb-1">ไฟล์แนบครู:</p><a href="${hw.file_link}" target="_blank" class="text-nsOrange underline text-sm break-all"><i class="fa-solid fa-paperclip"></i> ${hw.file_link}</a></div>`;
-            }
-
-            // 2. Student's Submission
-            if(sub && sub.file_link) {
-                const id = getDriveId(sub.file_link);
-                if(id) renderImageAsync(id, sub.file_link, 'งานที่ส่งแล้ว');
-                else fileArea.innerHTML += `<div class="mt-3 p-3 bg-green-50 rounded border border-green-100"><p class="text-xs font-bold text-green-700 mb-1"><i class="fa-solid fa-check-circle"></i> งานที่ส่งแล้ว:</p><a href="${sub.file_link}" target="_blank" class="text-green-600 underline text-sm break-all"><i class="fa-solid fa-file-check"></i> เปิดดูงานที่ส่ง</a></div>`;
-                
-                if(sub.timestamp) fileArea.innerHTML += `<p class="text-xs text-gray-400 mt-1 text-right"><i class="fa-regular fa-clock"></i> ส่งเมื่อ: ${new Date(sub.timestamp).toLocaleDateString('th-TH')}</p>`;
-            } else if (!sub) {
-                 fileArea.innerHTML += `<div class="mt-4 pt-3 border-t text-center"><span class="text-red-400 text-sm bg-red-50 px-3 py-1 rounded-full">ยังไม่ได้ส่งงาน</span></div>`;
-            }
-            
-            const actions = document.getElementById('detailActions');
-            actions.classList.add('hidden'); 
+            if(hw.file_link) { const id = getDriveId(hw.file_link); if(id) renderImg(id, hw.file_link, 'ไฟล์ครู'); else area.innerHTML+=`<a href="${hw.file_link}" target="_blank">ไฟล์ครู</a>`; }
+            if(s && s.file_link) { const id = getDriveId(s.file_link); if(id) renderImg(id, s.file_link, 'งานที่ส่ง'); else area.innerHTML+=`<a href="${s.file_link}" target="_blank">งานที่ส่ง</a>`; }
             
             document.getElementById('modalDetail').classList.remove('hidden');
         }
@@ -1100,17 +1264,13 @@
         async function loadStudentDetailForTeacher(u) {
             if(!u) return;
             const c = document.getElementById('studentDetailContainer');
-            c.innerHTML = '<div class="text-center py-4">Loading...</div>';
+            
             const st = teacherData.students.find(s=>String(s.username)==String(u));
             if(!st) return;
             
             let subs = teacherData.studentSubmissions[String(u)];
-            if(!subs) {
-                const res = await fetchAPIPromise({action:'get_submissions_student', username:u});
-                subs = res.data || [];
-                teacherData.studentSubmissions[String(u)] = subs;
-            }
-            
+            if(!subs) subs = []; 
+
             const hws = teacherData.homeworks;
             const total = hws.length;
             const sent = subs.filter(s=>s.status=='ส่งแล้ว').length;
@@ -1119,41 +1279,38 @@
         }
 
         function autoFillTeacher() {
-            const sub = document.getElementById('hwSubject').value;
+             const sub = document.getElementById('hwSubject').value;
             const t = subjectsList.find(s=>s.name===sub);
             if(t) document.getElementById('hwTeacher').value = t.teacher;
         }
         
-        function openRecordHW() { document.getElementById('modalRecordHW').classList.remove('hidden'); document.getElementById('hwDate').valueAsDate = new Date(); }
-        function openSubmitHW() { 
-            const pending = currentHomeworks.filter(h => !currentSubmissions.find(s=>s.homework_id==h.id));
-            const c = document.getElementById('pendingListContainer'); c.innerHTML='';
-            pending.forEach(h => {
-                c.innerHTML += `<div class="flex justify-between p-2 border rounded mb-2"><div><b>${h.subject}</b><br><span class="text-xs text-gray-500">${h.detail.substr(0,20)}...</span></div><button onclick="actionSubmit('${h.id}','${h.subject}')" class="bg-nsOrange text-white px-2 rounded text-sm">ส่ง</button></div>`;
-            });
-            document.getElementById('modalSubmitList').classList.remove('hidden'); 
-        }
-        function actionSubmit(id, name) {
-            closeModal('modalSubmitList'); document.getElementById('submitHwId').value=id; document.getElementById('submitSubjectName').innerText=name;
-            document.getElementById('modalSubmitAction').classList.remove('hidden');
-        }
-        function confirmSubmitHW(e) {
+        async function confirmSubmitHW(e) {
             e.preventDefault();
-            const btn = document.getElementById('btnSubmitSave'); const old = btn.innerHTML; btn.disabled=true; btn.innerHTML='Sending...';
-            const file = document.getElementById('submitFile').files[0];
-            const reader = new FileReader();
-            reader.readAsDataURL(file);
-            reader.onload = function() {
-                const b64 = reader.result.split(',')[1];
+            const btn = document.getElementById('btnSubmitSave'); 
+            const old = btn.innerHTML; 
+            btn.disabled=true; 
+            btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> กำลังส่ง...';
+            
+            const fileInput = document.getElementById('submitFile');
+            if (fileInput.files.length === 0) {
+                btn.disabled = false;
+                btn.innerHTML = old;
+                return Swal.fire('Warning', 'กรุณาแนบไฟล์', 'warning');
+            }
+            const file = fileInput.files[0];
+            
+            try {
+                const dataUrl = await compressImage(file, 1024, 0.6);
+                const b64 = dataUrl.split(',')[1];
                 
                 const payload = {
-                    action: 'save_submission',
+                    action:'save_submission', 
                     homework_id: document.getElementById('submitHwId').value,
-                    student_username: currentUser.username,
+                    student_username: currentUser.username, 
                     student_name: currentUser.name,
                     remark: document.getElementById('submitRemark').value,
-                    file_base64: b64,
-                    file_mime: file.type,
+                    file_base64: b64, 
+                    file_mime: 'image/jpeg', 
                     file_name: file.name
                 };
 
@@ -1163,47 +1320,57 @@
                     headers: { "Content-Type": "text/plain;charset=utf-8" },
                     body: JSON.stringify(payload)
                 })
-                .then(response => response.json())
+                .then(r => r.json())
                 .then(res => {
-                    btn.disabled = false; btn.innerHTML = old;
-                    if(res.status === 'success') { 
+                    btn.disabled=false; btn.innerHTML=old;
+                    if(res.status=='success') { 
+                        clearCache('student_dash_'); 
+                        clearCache('teacher_dash_'); 
                         closeModal('modalSubmitAction'); 
                         Swal.fire('Sent!', '', 'success'); 
-                        loadStudentDashboard(); 
-                    } else {
-                        Swal.fire('Error', res.message, 'error');
+                        loadStudentDashboard(true); 
                     }
-                })
-                .catch(err => {
-                    btn.disabled = false; btn.innerHTML = old;
-                    Swal.fire('Info', 'Network OK', 'success');
-                    closeModal('modalSubmitAction');
-                    loadStudentDashboard();
+                    else Swal.fire('Error', res.message, 'error');
                 });
+
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerHTML = old;
+                console.error(err);
+                Swal.fire('Error', 'Image processing failed', 'error');
             }
         }
-        function submitRecordHW(e) {
+
+        async function submitRecordHW(e) {
             e.preventDefault();
-            const btn = document.getElementById('btnRecordSave'); const old = btn.innerHTML; btn.disabled=true; btn.innerHTML='Saving...';
-            const file = document.getElementById('hwFile').files[0];
-            const reader = new FileReader();
-            reader.readAsDataURL(file);
-            reader.onload = function() {
-                const b64 = reader.result.split(',')[1];
+            const btn = document.getElementById('btnRecordSave'); 
+            const old = btn.innerHTML; 
+            btn.disabled=true; 
+            btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
+            
+            const fileInput = document.getElementById('hwFile');
+            if (fileInput.files.length === 0) {
+                btn.disabled = false;
+                btn.innerHTML = old;
+                return Swal.fire('Warning', 'กรุณาแนบไฟล์', 'warning');
+            }
+            const file = fileInput.files[0];
+
+            try {
+                const dataUrl = await compressImage(file, 1024, 0.6);
+                const b64 = dataUrl.split(',')[1];
+                
                 const detail = `(งานชิ้นที่ ${document.getElementById('hwNo').value}) ${document.getElementById('hwDetail').value}`;
                 
                 const payload = {
-                    action: 'save_homework',
+                    action:'save_homework',
                     date_assign: document.getElementById('hwDate').value,
-                    subject: document.getElementById('hwSubject').value,
-                    teacher: document.getElementById('hwTeacher').value,
-                    detail: detail,
-                    hw_no: document.getElementById('hwNo').value,
+                    subject: document.getElementById('hwSubject').value, teacher: document.getElementById('hwTeacher').value,
+                    detail: detail, hw_no: document.getElementById('hwNo').value,
                     date_due: document.getElementById('hwDueDate').value,
-                    class_target: currentUser.detail,
-                    recorder_name: currentUser.name,
-                    file_base64: b64,
-                    file_mime: file.type,
+                    class_target: currentUser.detail, recorder_name: currentUser.name,
+                    file_base64: b64, 
+                    file_mime: 'image/jpeg',
                     file_name: file.name
                 };
 
@@ -1213,27 +1380,75 @@
                     headers: { "Content-Type": "text/plain;charset=utf-8" },
                     body: JSON.stringify(payload)
                 })
-                .then(response => response.json())
+                .then(r => r.json())
                 .then(res => {
-                    btn.disabled = false; btn.innerHTML = old;
-                    if(res.status === 'success') { 
+                    btn.disabled=false; btn.innerHTML=old;
+                    if(res.status=='success') { 
+                        clearCache('student_dash_'); 
+                        clearCache('teacher_dash_');
                         closeModal('modalRecordHW'); 
                         Swal.fire('Saved', '', 'success'); 
-                        loadStudentDashboard(); 
-                    } else {
-                        Swal.fire('Error', res.message, 'error');
+                        loadStudentDashboard(true); 
                     }
-                })
-                .catch(err => {
-                    btn.disabled = false; btn.innerHTML = old;
-                    Swal.fire('Info', 'Network OK', 'success');
-                    closeModal('modalRecordHW');
-                    loadStudentDashboard();
+                    else Swal.fire('Error', res.message, 'error');
                 });
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerHTML = old;
+                console.error(err);
+                Swal.fire('Error', 'Image processing failed', 'error');
             }
         }
+        function openRecordHW() {
+            document.getElementById('modalRecordHW').classList.remove('hidden');
+            document.getElementById('hwDate').valueAsDate = new Date();
+        }
+
+        function openSubmitHW() {
+            const pending = currentHomeworks.filter(h => !currentSubmissions.find(s => s.homework_id === h.id));
+            const list = document.getElementById('pendingListContainer');
+            list.innerHTML = '';
+
+            if (pending.length === 0) {
+                list.innerHTML = '<div class="text-center text-gray-500 py-4">ไม่มีงานค้างส่ง เยี่ยมมาก!</div>';
+            } else {
+                pending.forEach(h => {
+                    const div = document.createElement('div');
+                    div.className = "p-3 border rounded-lg bg-gray-50 flex justify-between items-center mb-2";
+                    div.innerHTML = `
+                        <div>
+                            <div class="font-bold text-sm">${h.subject}</div>
+                            <div class="text-xs text-gray-500">${h.detail ? h.detail.substring(0, 30) + '...' : ''}</div>
+                        </div>
+                        <button class="bg-nsOrange text-white text-xs px-3 py-1 rounded hover:bg-orange-600 transition" onclick="actionSubmit('${h.id}', '${h.subject}')">ส่งงาน</button>
+                    `;
+                    list.appendChild(div);
+                });
+            }
+            document.getElementById('modalSubmitList').classList.remove('hidden');
+        }
+
+        function actionSubmit(id, name) {
+            closeModal('modalSubmitList');
+            document.getElementById('submitHwId').value = id;
+            document.getElementById('submitSubjectName').innerText = name;
+            document.getElementById('modalSubmitAction').classList.remove('hidden');
+        }
+
+        function openStudentPendingOverview(username) {
+            const student = teacherData.students.find(s => String(s.username) == String(username));
+            if(!student) return;
+            const subs = teacherData.studentSubmissions[String(username)] || [];
+            const pending = teacherData.homeworks.filter(hw => !subs.find(s => s.homework_id === hw.id));
+            
+            document.getElementById('modalOverviewName').innerText = `งานค้าง: ${student.name}`;
+            const c = document.getElementById('modalOverviewContent');
+            c.innerHTML = '<div id="modalList" class="space-y-2"></div>';
+            renderHomeworkList(pending, subs, 'modalList', true);
+            document.getElementById('modalStudentOverview').classList.remove('hidden');
+        }
+
         function openStudentOverview(st) {
-             openStudentPendingOverview(st.username); 
              const u = st.username;
              const subs = teacherData.studentSubmissions[String(u)] || [];
              document.getElementById('modalOverviewName').innerText = st.name;
@@ -1243,38 +1458,50 @@
         }
 
         // --- PARENT LOGIC ---
-        function loadParentDashboard() {
+        function loadParentDashboard(forceRefresh=false) {
             showPage('parentDashboard');
-            const studentUsername = currentUser.detail;
-            showLoading(true);
             
-            requestAPI({ action: 'get_student_detail', student_username: studentUsername }, (res) => {
+             const cacheKey = `parent_dash_${currentUser.detail}`;
+             const cached = getCached(cacheKey);
+
+            if (!forceRefresh && cached) {
+                const hws = cached.homeworks;
+                const subs = cached.submissions;
+                renderParentView(hws, subs);
+                return;
+            }
+
+            showLoading(true);
+            requestAPI({ action: 'get_student_detail', student_username: currentUser.detail }, (res) => {
                 showLoading(false);
                 if(res.status === 'success') {
-                    document.getElementById('parentStudentName').innerText = res.student.name;
-                    document.getElementById('parentStudentClass').innerText = res.student.class;
-                    
                     const hws = res.homework || [];
                     const subs = res.submissions || [];
-                    
-                    const total = hws.length;
-                    const sent = subs.filter(s => s.status === 'ส่งแล้ว').length;
-                    const pending = total - sent;
-
-                    const html = `
-                        <div class="grid grid-cols-3 gap-2 mb-4">
-                             <div class="bg-white p-2 rounded border text-center"><span class="block text-xl font-bold">${total}</span>งานทั้งหมด</div>
-                             <div class="bg-white p-2 rounded border text-center text-green-600"><span class="block text-xl font-bold">${sent}</span>ส่งแล้ว</div>
-                             <div class="bg-white p-2 rounded border text-center text-red-600"><span class="block text-xl font-bold">${pending}</span>ค้างส่ง</div>
-                        </div>
-                        <div id="parentHWList" class="space-y-2"></div>
-                    `;
-                    document.getElementById('parentContentArea').innerHTML = html;
-                    renderHomeworkList(hws, subs, 'parentHWList', true);
+                    setCached(cacheKey, { homeworks: hws, submissions: subs });
+                    renderParentView(hws, subs);
                 } else {
                     document.getElementById('parentContentArea').innerHTML = '<p class="text-red-500">ไม่พบข้อมูลนักเรียน</p>';
                 }
             });
+        }
+
+        function renderParentView(hws, subs) {
+             document.getElementById('parentStudentName').innerText = "ข้อมูลบุตรหลาน"; 
+             
+             const total = hws.length;
+             const sent = subs.filter(s => s.status === 'ส่งแล้ว').length;
+             const pending = total - sent;
+
+             const html = `
+                <div class="grid grid-cols-3 gap-2 mb-4">
+                        <div class="bg-white p-2 rounded border text-center"><span class="block text-xl font-bold">${total}</span>งานทั้งหมด</div>
+                        <div class="bg-white p-2 rounded border text-center text-green-600"><span class="block text-xl font-bold">${sent}</span>ส่งแล้ว</div>
+                        <div class="bg-white p-2 rounded border text-center text-red-600"><span class="block text-xl font-bold">${pending}</span>ค้างส่ง</div>
+                </div>
+                <div id="parentHWList" class="space-y-2"></div>
+            `;
+            document.getElementById('parentContentArea').innerHTML = html;
+            renderHomeworkList(hws, subs, 'parentHWList', true);
         }
 
     </script>
